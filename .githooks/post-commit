@@ -1,0 +1,3 @@
+#!/bin/sh
+# Push right after each commit so that GitHub Actions builds a new APK.
+git push -u origin HEAD || echo "Push failed: run 'git push' to trigger the APK build." >&2
