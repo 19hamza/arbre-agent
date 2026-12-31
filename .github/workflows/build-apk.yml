@@ -28,6 +28,7 @@ jobs:
       - name: Sync web app into the Android project
         run: |
           npm ci
+          node --test test/*.test.js
           npx cap sync android
 
       - name: Restore signing key
@@ -53,6 +54,7 @@ jobs:
           path: arbre-agent-*.apk
 
       - name: Publish release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

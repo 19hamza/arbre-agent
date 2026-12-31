@@ -1,38 +1,53 @@
 # Arbre Agent
 
-Application web (dossier `www/`) empaquetée en application Android avec [Capacitor](https://capacitorjs.com/).
+Application Android Capacitor (HTML/CSS/JavaScript dans `www/`) qui affiche les décisions d'un agent externe et enregistre les arrosages réellement effectués.
 
-## Données
+## Fonctionnalités
 
-L'application affiche le contenu du premier onglet du Google Sheets `arbre-agent`
-(dossier Drive `arbre-agent`). Il est relu à l'ouverture et au retour dans l'application ;
-une connexion Internet est nécessaire.
+- Accueil : dernière analyse en évidence, recommandation rouge si l'agent demande d'arroser, durée en secondes, conditions et dernier arrosage.
+- Analyse : justification, météo, mesures Ecowitt (superficielles à 10 cm), décisions précédentes.
+- Historique : ajouter, changer la date/l'heure/la durée ou supprimer logiquement un arrosage. Les modifications sont synchronisées entre téléphones via Sheets.
+- Actualisation au démarrage, au retour au premier plan, manuellement et toutes les 30 secondes tant que l'écran est visible.
+- L'application ne décide jamais de l'arrosage. Une modification incrémente `PARAMETRES.arrosages_revision` et crée une demande d'analyse dans le classeur. Tant que l'agent n'a pas analysé cette version, la recommandation est marquée en attente. L'automatisation de l'agent doit être configurée séparément.
+- Notifications Android facultatives : vérification à chaque lecture et en arrière-plan environ toutes les 30 minutes (JobScheduler, réseau requis). Seul un statut ARROSER, avec notification_requise=TRUE, une analyse du jour et une révision à jour peut déclencher une notification. Une au plus par jour et par téléphone. Android peut retarder la tâche (économie d'énergie, restrictions, application forcée à l'arrêt) : ce n'est pas une alarme exacte à 18 h.
 
-Le fichier doit être partagé avec « Tous les utilisateurs disposant du lien » en **lecteur**.
-Son identifiant est dans [www/app.js](www/app.js). Le dépôt étant public, le contenu du fichier
-est lisible par tous : ne rien y mettre de confidentiel.
+## Données et connexion
 
-## Installer l'application
+Le classeur Google Sheet existant possède les onglets ETAT_ACTUEL, ARROSAGES, MESURES, METEO, ANALYSES et PARAMETRES. L'agent suit le fichier AGENTS.md dans Google Drive. Ne change pas les noms de colonnes ou de clés sans faire évoluer le contrat de données.
 
-Sur le téléphone (Android 8 ou plus récent), ouvrir
-<https://github.com/19hamza/arbre-agent/releases/latest>, télécharger le fichier `.apk`,
-puis l'ouvrir et autoriser l'installation depuis le navigateur.
+Sans configuration, l'app conserve le mode **lecture seule** du projet initial via les exports CSV des onglets. Ce mode nécessite que le classeur soit accessible en lecture par lien. Le dépôt étant public, son identifiant historique est déjà public ; ne rends jamais le classeur modifiable par « toute personne disposant du lien ».
 
-## Développer
+Pour les écritures, utilise le service Apps Script fourni dans `apps-script/`. Il exécute les opérations en tant que propriétaire du classeur, après validation d'une clé d'accès privée. Une seule transaction Sheets API applique l'arrosage, le numéro de révision et la demande d'analyse. Un verrou sérialise les opérations des téléphones et une vérification de date de modification empêche d'écraser silencieusement les modifications concurrentes. Aucun secret n'est intégré à l'APK ni au dépôt.
 
-Modifier les fichiers de `www/`, puis committer. Chaque push déclenche le workflow
-[Build APK](.github/workflows/build-apk.yml), qui publie une nouvelle release.
+### Configuration initiale du service (à effectuer une seule fois)
 
-Pour que chaque commit soit poussé automatiquement, activer le hook une fois après le clonage :
+1. Dans le Google Sheet, ouvre **Extensions → Apps Script** avec le compte propriétaire. Ou crée un projet Apps Script séparé dans ce compte.
+2. Remplace le code de `Code.gs` par celui de [apps-script/Code.gs](apps-script/Code.gs). Dans les paramètres du projet, affiche le fichier manifeste `appsscript.json` et copie [apps-script/appsscript.json](apps-script/appsscript.json). Vérifie dans **Services** que Google Sheets API, version v4, est activé. Si le projet utilise un projet Google Cloud standard, active aussi Google Sheets API dans celui-ci.
+3. Dans les paramètres du projet → **Propriétés du script**, ajoute :
+   - `SPREADSHEET_ID` : identifiant du classeur Arbre-agent (entre /d/ et /edit dans son URL).
+   - `ACCESS_TOKEN` : une clé aléatoire privée (par exemple générée localement avec `openssl rand -hex 32`). Ne copie jamais cette valeur dans le code ou GitHub.
+4. **Déployer → Nouveau déploiement → Application Web**. Exécuter en tant que **Moi** ; accès **Tout le monde** (l'accès HTTP ne requiert pas une session Google ; le code authentifie ensuite chaque requête POST à l'aide de la clé privée). Autorise uniquement les permissions nécessaires. Si cette option est interdite par l'administrateur Workspace, il faut une autre méthode d'authentification ; ne contourne pas cette restriction. N'utilise pas une version du script non vérifiée.
+5. Copie l'URL de déploiement se terminant par `/exec`. Sur chaque téléphone, ouvre ⚙ dans l'application, colle l'URL et la clé, puis sélectionne Connecter. La connexion est vérifiée avant d'être mémorisée dans le stockage privé Android. L'application n'inclut ni mot de passe Google ni compte de service. Après connexion, active les notifications et accepte l'autorisation Android si souhaité.
+6. Tu peux alors retirer le partage public en lecture du classeur : les téléphones connectés passent par le service authentifié. En cas de perte d'un téléphone, change la propriété ACCESS_TOKEN dans Apps Script et reconnecte les appareils autorisés. Ne partage jamais la clé dans une URL, un ticket ou une capture. Les propriétés du script ne sont accessibles qu'aux éditeurs du projet : limite ces accès.
+
+**Important :** ce dépôt contient le code du service, mais ne le déploie pas à ta place. Le déclencheur quotidien à 18 h et le déclenchement de l'agent après une demande ne sont pas non plus activés par l'APK. Une intégration distincte doit surveiller les demandes, lire AGENTS.md et écrire une nouvelle décision. En attendant, le bouton d'arrosage enregistre une demande et l'application affiche « Analyse en attente ».
+
+## Développer et tester
 
 ```sh
-git config core.hooksPath .githooks
+npm ci
+node --test test/*.test.js
+npx cap sync android
+cd android
+./gradlew assembleDebug
 ```
 
-Pour le désactiver : `git config --unset core.hooksPath`.
+Java 21 et le SDK Android configuré dans `android/variables.gradle` sont nécessaires. Les tests Node couvrent le modèle de données et le service Apps Script simulé : CSV, statuts, dates, validation, authentification, enregistrement atomique, conflit, suppression logique. Vérifie également les scénarios réels sur téléphone avec le service déployé avant utilisation quotidienne.
 
-## Signature
+Chaque push déclenche le workflow [Build APK](.github/workflows/build-apk.yml) ; les branches de travail produisent un artefact APK, seule `main` publie une release. Les fichiers sources restent dans ce dépôt. Les changements ne nécessitent aucune modification du moteur de décision de l'agent.
 
-L'APK est signé avec une clé stockée dans les secrets GitHub `ANDROID_KEYSTORE_BASE64` et
-`ANDROID_KEYSTORE_PASSWORD` (alias `arbre-agent`, format PKCS12). Conserver une copie de cette
-clé : sans elle, il faut désinstaller l'application avant d'installer une nouvelle version.
+## Installation et signature
+
+Sur Android 8 ou plus récent, ouvre <https://github.com/19hamza/arbre-agent/releases/latest> pour la version publiée de main. Pour une branche de travail, récupère l'artefact ZIP de son exécution GitHub Actions et extrais l'APK.
+
+L'APK de publication est signé à l'aide des secrets GitHub `ANDROID_KEYSTORE_BASE64` et `ANDROID_KEYSTORE_PASSWORD` (alias `arbre-agent`, PKCS12). Conserve une copie de la clé de signature. Le stockage privé de la connexion est exclu des sauvegardes Android ; si tu réinstalles l'application, configure à nouveau la connexion.

@@ -3,33 +3,70 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f7f2">
+  <meta name="color-scheme" content="light">
   <title>Arbre Agent</title>
-  <style>
-    body {
-      margin: 0;
-      min-height: 100vh;
-      box-sizing: border-box;
-      padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: safe center;
-      font-family: system-ui, sans-serif;
-      font-size: 1.5rem;
-    }
-    #content {
-      max-width: 100%;
-      overflow-x: auto;
-    }
-    td {
-      padding: 4px 8px;
-      white-space: pre-wrap;
-    }
-  </style>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <p id="status">Chargement…</p>
-  <table id="content"></table>
-  <script src="app.js"></script>
+  <div class="shell">
+    <header class="topbar"><div class="brand"><div class="brand-icon" aria-hidden="true">♧</div><div><h1 id="tree-name">Mon mirabellier</h1><p id="tree-location">Suivi de l’arrosage</p></div></div><div class="top-actions"><button class="icon-btn" id="refresh" aria-label="Actualiser" title="Actualiser">↻</button><button class="icon-btn" id="settings" aria-label="Paramètres" title="Paramètres">⚙</button></div></header>
+    <div id="connection" class="connection" role="status" hidden></div>
+    <main id="main" aria-live="polite">
+      <section id="home" class="screen" aria-label="Accueil">
+        <div class="analysis-top"><span class="overline">DERNIÈRE ANALYSE</span><strong id="last-analysis">En chargement…</strong><small id="freshness"></small></div>
+        <div id="recommendation" class="recommendation muted"><div class="status-symbol" id="status-symbol">…</div><span class="overline" id="status-caption">RECOMMANDATION</span><h2 id="status-title">Chargement…</h2><p id="status-copy">Récupération des données de l’agent.</p><div id="duration-line" class="duration" hidden></div><button id="water-now" class="primary" type="button" disabled>✓ J’ai arrosé</button></div>
+        <div class="section-head"><h2>Conditions actuelles</h2><button class="text-btn" data-tab="analysis">Voir l’analyse ›</button></div>
+        <div class="metrics" id="home-metrics"></div>
+        <section class="card last-watering"><div class="small-icon" aria-hidden="true">◷</div><div><span class="overline">DERNIER ARROSAGE</span><strong id="last-watering">—</strong><small id="last-watering-detail"></small></div><button class="text-btn" data-tab="history">Historique ›</button></section>
+      </section>
+      <section id="analysis" class="screen" aria-label="Analyse" hidden>
+        <h2 class="page-title">Analyse de l’agent</h2>
+        <p class="subtitle" id="analysis-date">—</p>
+        <section class="card detail-card"><div class="section-head"><h3>Recommandation</h3><span id="quality" class="pill">—</span></div><p id="explanation">Chargement…</p><p id="next-analysis" class="subtle"></p></section>
+        <h3 class="section-title">Mesures et météo</h3><div id="analysis-metrics" class="metrics"></div>
+        <p class="subtle sensor-note">Ecowitt : mesure superficielle à environ 10 cm de profondeur, pas une mesure de toutes les racines.</p>
+        <section class="card detail-card"><div class="section-head"><h3>Prochaines pluies</h3><span class="pill neutral">Prévisions</span></div><div id="forecast"></div></section>
+        <h3 class="section-title">Analyses précédentes</h3><div id="previous-analyses" class="list"></div>
+      </section>
+      <section id="history" class="screen" aria-label="Historique" hidden>
+        <div class="section-head page-head"><div><h2 class="page-title">Arrosages</h2><p class="subtitle" id="history-count">Historique des arrosages réalisés</p></div><button id="add-watering" class="primary small" disabled>+ Ajouter</button></div>
+        <div id="history-note" class="notice" hidden></div><div id="watering-list" class="list"></div>
+      </section>
+    </main>
+    <nav class="tabs" aria-label="Navigation principale">
+      <button data-tab="home" aria-current="page"><span class="tab-icon" aria-hidden="true">⌂</span>Accueil</button>
+      <button data-tab="analysis"><span class="tab-icon bars" aria-hidden="true">▥</span>Analyse</button>
+      <button data-tab="history"><span class="tab-icon" aria-hidden="true">◷</span>Historique</button>
+    </nav>
+  </div>
+  <dialog id="watering-dialog">
+    <form id="watering-form">
+      <div class="dialog-head"><h2 id="watering-modal-title">Enregistrer un arrosage</h2><button type="button" data-close="watering-dialog" class="icon-btn" aria-label="Fermer">×</button></div>
+      <p class="subtitle">Saisis uniquement un arrosage déjà effectué.</p>
+      <label for="water-date">Date</label><input id="water-date" type="date" required>
+      <label for="water-hour">Heure (facultative)</label><input id="water-hour" type="time">
+      <label for="water-duration">Durée réelle en secondes (facultative)</label><input id="water-duration" type="number" inputmode="numeric" min="1" max="86400" step="1" placeholder="Ex. 40">
+      <p class="subtle">Si tu ne connais pas la durée, laisse le champ vide.</p>
+      <p class="form-error" id="watering-error" role="alert"></p>
+      <button class="primary" id="save-water" type="submit">Enregistrer</button>
+    </form>
+  </dialog>
+  <dialog id="settings-dialog">
+    <form id="settings-form">
+      <div class="dialog-head"><h2>Connexion et notifications</h2><button type="button" data-close="settings-dialog" class="icon-btn" aria-label="Fermer">×</button></div>
+      <p class="subtitle" id="settings-mode"></p>
+      <label for="api-url">URL du service Google Apps Script</label><input id="api-url" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" required>
+      <label for="api-token">Clé d’accès privée</label><input id="api-token" type="password" autocomplete="off" minlength="32" placeholder="Clé de 32 caractères ou plus">
+      <p class="subtle">Configurer le service selon le README du projet. Les identifiants sont enregistrés uniquement sur ce téléphone.</p>
+      <p class="form-error" id="settings-error" role="alert"></p>
+      <button type="submit" class="primary" id="connect-api">Connecter</button>
+      <button type="button" class="secondary" id="disconnect-api" hidden>Déconnecter (lecture seule)</button>
+      <div class="settings-notif"><strong>Notifications d’arrosage</strong><p class="subtle" id="notif-status">Vérification…</p><button class="secondary" type="button" id="enable-notif">Activer</button></div>
+    </form>
+  </dialog>
+  <dialog id="delete-dialog"><form id="delete-form"><h2>Supprimer cet arrosage ?</h2><p id="delete-description"></p><p class="subtle">L’agent devra recalculer la recommandation.</p><p class="form-error" id="delete-error" role="alert"></p><div class="button-row"><button type="button" class="secondary" data-close="delete-dialog">Annuler</button><button type="submit" class="danger" id="confirm-delete">Supprimer</button></div></form></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="model.js"></script><script src="app.js"></script>
 </body>
 </html>
