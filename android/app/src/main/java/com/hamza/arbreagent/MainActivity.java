@@ -8,7 +8,9 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(ArbreNativePlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        ArbreNotifications.schedule(this);
     }
 }
