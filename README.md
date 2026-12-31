@@ -2,6 +2,16 @@
 
 Application web (dossier `www/`) empaquetée en application Android avec [Capacitor](https://capacitorjs.com/).
 
+## Données
+
+L'application affiche le contenu du premier onglet du Google Sheets `arbre-agent`
+(dossier Drive `arbre-agent`). Il est relu à l'ouverture et au retour dans l'application ;
+une connexion Internet est nécessaire.
+
+Le fichier doit être partagé avec « Tous les utilisateurs disposant du lien » en **lecteur**.
+Son identifiant est dans [www/app.js](www/app.js). Le dépôt étant public, le contenu du fichier
+est lisible par tous : ne rien y mettre de confidentiel.
+
 ## Installer l'application
 
 Sur le téléphone (Android 8 ou plus récent), ouvrir
