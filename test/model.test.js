@@ -27,3 +27,25 @@ test('validation accepts unknown duration and rejects bad/future dates, hours an
   assert.equal(M.validateWatering('2026-12-31','17:00','40',now).duree_sec,40);
   for(const [d,h,t] of [['2026-02-30','',''],['2027-01-01','',''],['2026-12-31','18:01',''],['2026-12-20','25:00',''],['2026-12-20','','-1'],['2026-12-20','','2.5']])assert.throws(()=>M.validateWatering(d,h,t,now));
 });
+
+test('next watering displays only a date explicitly provided by the agent',()=>{
+  const now=new Date('2027-01-01T22:30:00+01:00');
+  const estimate=M.nextWateringEstimate('2027-01-11',now);
+  assert.equal(estimate.days,10);assert.equal(estimate.label,'Dans 10 jours');
+  assert.equal(M.nextWateringEstimate('2027-01-04',now).label,'Dans 3 jours');
+  assert.equal(M.nextWateringEstimate('2027-01-02',now).label,'Demain');
+  for(const date of ['',null,'2027-01-01','2026-12-31','2027-02-30','10/01/2027','2027-01-11T00:00:00Z'])assert.equal(M.nextWateringEstimate(date,now),null);
+  const state={statut:'PAS_BESOIN',prochain_arrosage_prevu:'2027-01-11',derniere_analyse:'2027-01-01T18:00:00+01:00',arrosages_revision_analysee:4};
+  const status=M.stateOf(state,{arrosages_revision:4},now);
+  assert.equal(M.nextWateringPresentation(state,status,now).title,'Dans 10 jours');
+  assert.equal(M.nextWateringPresentation({...state,prochain_arrosage_prevu:''},status,now).title,'Pas de date estimée');
+  assert.equal(M.nextWateringPresentation(state,{...status,code:'A_PREVOIR'},now).title,'Dans 10 jours');
+  for(const unavailable of [{...status,pending:true},{...status,stale:true},{...status,code:'ARROSER'},{...status,code:'ANALYSE_EN_COURS'}])assert.equal(M.nextWateringPresentation(state,unavailable,now),null);
+  assert.equal(M.nextWateringPresentation(state,status,now,true),null);
+});
+test('calendar day count stays correct at midnight and daylight saving time in Paris',()=>{
+  const now=new Date('2027-03-27T23:30:00Z'); // 28 March in Paris
+  assert.equal(M.nextWateringEstimate('2027-03-29',now).label,'Demain');
+  assert.equal(M.nextWateringEstimate('2027-03-31',now).days,3);
+  assert.equal(M.nextWateringEstimate('2027-01-02',new Date('2027-01-01T23:30:00Z')),null);
+});

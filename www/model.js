@@ -73,6 +73,25 @@
     const status=pending?'ANALYSE_EN_COURS':state?.statut;
     return { ...(STATUS[status]||{label:'Données indisponibles',tone:'muted',symbol:'—'}),code:status,pending,stale };
   }
+  // Presentation only: count calendar days in Paris to the date supplied by the agent.
+  // Never infer a date from weather, humidity, season or previous waterings.
+  function nextWateringEstimate(value, now = new Date()) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    const target = new Date(value + 'T00:00:00Z');
+    if (!Number.isFinite(+target) || target.toISOString().slice(0,10) !== value) return null;
+    const today = new Date(isoDay(now) + 'T00:00:00Z');
+    // UTC calendar dates avoid off-by-one errors around daylight saving time.
+    const days = Math.round((+target - +today) / 86400000);
+    if (days < 1) return null;
+    return {days, label: days===1 ? 'Demain' : 'Dans '+days+' jours', dateText: readableDate(value,{full:true})};
+  }
+  function nextWateringPresentation(state, status, now = new Date(), offline = false) {
+    if (offline || status?.pending || status?.stale || !['PAS_BESOIN','A_PREVOIR'].includes(status?.code)) return null;
+    const estimate = nextWateringEstimate(state?.prochain_arrosage_prevu, now);
+    return estimate
+      ? {title:estimate.label, detail:'Vers le '+estimate.dateText+' · À réévaluer'}
+      : {title:'Pas de date estimée', detail:'À réévaluer lors de la prochaine analyse.'};
+  }
   function validateWatering(date, hour, duration, now = new Date()) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(+new Date(date+'T12:00:00Z'))||new Date(date+'T12:00:00Z').toISOString().slice(0,10)!==date) throw Error('Indique une date valide.');
     if (date>isoDay(now)) throw Error('Un arrosage réalisé ne peut pas être dans le futur.');
@@ -80,5 +99,5 @@
     if (duration!=='' && duration!=null && (!/^\d+$/.test(String(duration))||+duration<1||+duration>86400)) throw Error('La durée doit être un nombre entier de secondes (1 à 86400).');
     return {date,heure:hour||'',duree_sec:duration===''||duration==null?'':+duration};
   }
-  return {parseCsv,mapRows,records,num,bool,isoDay,currentTime,readableDate,metric,activeWaterings,stateOf,validateWatering};
+  return {parseCsv,mapRows,records,num,bool,isoDay,currentTime,readableDate,metric,activeWaterings,stateOf,nextWateringEstimate,nextWateringPresentation,validateWatering};
 });

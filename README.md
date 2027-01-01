@@ -4,11 +4,11 @@ Application Android Capacitor (HTML/CSS/JavaScript dans `www/`) qui affiche les 
 
 ## Fonctionnalités
 
-- Accueil : dernière analyse en évidence, recommandation rouge si l'agent demande d'arroser, durée en secondes, conditions et dernier arrosage.
+- Accueil : dernière analyse en évidence, recommandation rouge si l'agent demande d'arroser, durée en secondes, prochain arrosage estimé (date fournie par l’agent, affichée en jours), conditions et dernier arrosage.
 - Analyse : justification, météo, mesures Ecowitt (superficielles à 10 cm), décisions précédentes.
 - Historique : ajouter, changer la date/l'heure/la durée ou supprimer logiquement un arrosage. Les modifications sont synchronisées entre téléphones via Sheets.
 - Actualisation au démarrage, au retour au premier plan, manuellement et toutes les 30 secondes tant que l'écran est visible.
-- L'application ne décide jamais de l'arrosage. Une modification incrémente `PARAMETRES.arrosages_revision` et crée une demande d'analyse dans le classeur. Tant que l'agent n'a pas analysé cette version, la recommandation est marquée en attente. L'automatisation de l'agent doit être configurée séparément.
+- L'application ne décide jamais de l'arrosage. Pour PAS_BESOIN ou A_PREVOIR, elle affiche le nombre de jours calendaires jusqu'à `ETAT_ACTUEL.prochain_arrosage_prevu` (date ISO calculée par l'agent), ou « Pas de date estimée » si la date n'est pas renseignée ou exploitable. L'estimation est masquée si l'analyse est en attente, périmée ou la synchronisation a échoué. Une modification incrémente `PARAMETRES.arrosages_revision` et crée une demande d'analyse dans le classeur. Tant que l'agent n'a pas analysé cette version, la recommandation est marquée en attente. L'automatisation de l'agent doit être configurée séparément.
 - Notifications Android facultatives : vérification à chaque lecture et en arrière-plan environ toutes les 30 minutes (JobScheduler, réseau requis). Seul un statut ARROSER, avec notification_requise=TRUE, une analyse du jour et une révision à jour peut déclencher une notification. Une au plus par jour et par téléphone. Android peut retarder la tâche (économie d'énergie, restrictions, application forcée à l'arrêt) : ce n'est pas une alarme exacte à 18 h.
 
 ## Données et connexion

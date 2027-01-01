@@ -80,13 +80,17 @@ function render() {
   else if(status.stale||lastError){tone='muted';copy='Dernière recommandation enregistrée, à confirmer après actualisation.';}
   else if(status.code==='ARROSER'){copy='Arrosage recommandé aujourd’hui.';}
   else if(status.code==='PAS_BESOIN'){copy='Aucun arrosage recommandé aujourd’hui.';}
-  else if(status.code==='A_PREVOIR'){copy=state.prochain_arrosage_prevu?'À réévaluer le '+M.readableDate(state.prochain_arrosage_prevu)+'.':'L’agent prévoit un besoin prochain.';}
+  else if(status.code==='A_PREVOIR'){copy='L’agent prévoit un besoin prochain.';}
   $('recommendation').className='recommendation '+tone;
   setText('status-symbol',symbol);setText('status-title',label);setText('status-copy',copy);
   setText('status-caption',status.stale&&!status.pending?'DERNIÈRE RECOMMANDATION':'RECOMMANDATION');
   const duration=M.num(state.duree_recommandee_sec);
   $('duration-line').hidden=!known||status.pending||status.stale||!!lastError||status.code!=='ARROSER'||duration===null||duration<=0;
   replace($('duration-line'),element('span',M.metric(duration,'s')),element('small',M.num(state.volume_recommande_l)!==null?'≈ '+M.metric(state.volume_recommande_l,'L')+' · débit estimé':'Durée estimée par l’agent'));
+  const nextWatering=known?M.nextWateringPresentation(state,status,new Date(),Boolean(lastError)):null;
+  $('next-watering').hidden=!nextWatering;
+  setText('next-watering-title',nextWatering?.title||'');
+  setText('next-watering-detail',nextWatering?.detail||'');
   $('water-now').disabled=!canWrite;
   $('add-watering').disabled=!canWrite;
   const common=[makeMetric('◉','Humidité du sol · Ecowitt',state.humidite_sol_pct,'%'),makeMetric('°','Température extérieure',state.temperature_exterieure,'°C'),makeMetric('◌','Pluie · 7 jours',state.pluie_7_derniers_jours_mm,'mm'),makeMetric('☂','Pluie · 3 jours à venir',state.pluie_3_prochains_jours_mm,'mm')];
