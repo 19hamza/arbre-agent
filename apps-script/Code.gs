@@ -31,7 +31,13 @@ function doPost(e) {
     lock=LockService.getScriptLock();if(!lock.tryLock(10000))fail_('Service occupé, réessaie.');
     const book=SpreadsheetApp.openById(id);
     if(body.action==='snapshot')return response_({ok:true,data:snapshot_(book)});
-    if(body.action==='mutate')return response_({ok:true,data:mutate_(book,body.payload)});
+    if(body.action==='mutate'){
+      const result=mutate_(book,body.payload);
+      // Do not block other writes while delivering the notification.
+      lock.releaseLock();lock=null;
+      if(result.changed)notifyDot_(props,result.revision);
+      return response_({ok:true,data:{revision:result.revision}});
+    }
     fail_('Action inconnue.');
   }catch(err){
     // Avoid returning raw Google API errors, credentials, or internal identifiers.
@@ -137,5 +143,28 @@ function mutate_(book,payload){
   requests.push(rowRequest_(p.sheet.getSheetId(),p.rowNumbers.demande_analyse_le,1,[stamp]));
   // One atomic Sheets API transaction: either history and analysis request both succeed or neither does.
   Sheets.Spreadsheets.batchUpdate({requests},book.getId());
-  return {revision:revision+1};
+  return {revision:revision+1,changed:true};
+}
+
+function notifyDot_(props,revision){
+  // The destination is configured privately; never accept it from an HTTP request.
+  try{
+    const recipient=(props.getProperty('DOT_EMAIL')||'').trim();
+    if(!recipient)return;
+    if(!/^[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+$/.test(recipient)){
+      console.warn('Notification Dot : destination invalide.');return;
+    }
+    MailApp.sendEmail({
+      to:recipient,
+      subject:'ARBRE_AGENT — Nouvelle analyse',
+      body:'Un arrosage a été ajouté, modifié ou supprimé. Révision signalée : '+revision+'.\n\n'+
+        'Consulte le dossier Arbre-agent dans Google Drive et relis AGENTS.md. '+
+        'Lis la révision actuelle dans PARAMETRES et compare-la à la révision analysée dans ETAT_ACTUEL. '+
+        'Si elle est déjà analysée, ne fais rien. Sinon, analyse les données Ecowitt, la météo de Thorigné-Fouillard et les arrosages actuels, puis mets à jour et vérifie le classeur selon AGENTS.md. '+
+        'N’invente aucune mesure. Si une révision plus récente existe, traite la plus récente.'
+    });
+  }catch(_){
+    // A mail failure cannot invalidate a watering already recorded.
+    console.warn('Notification Dot non envoyée ; demande conservée dans le classeur.');
+  }
 }
